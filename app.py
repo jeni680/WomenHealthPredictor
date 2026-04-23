@@ -3,6 +3,8 @@ import pandas as pd
 import numpy as np
 import joblib
 
+import plotly.graph_objects as go
+
 # Load model
 model = joblib.load("womens_health_model.pkl")
 scaler = joblib.load("scaler.pkl")
@@ -121,16 +123,64 @@ if submitted:
         "cycle_regularity","acne_severity","hirsutism","hair_fall",
         "fatigue_level","stress_level","exercise_frequency","diet_type"
     ]
-
+    le = joblib.load("encoder_cycle.pkl")
     for c in cat_cols:
-        input_data[c] = input_data[c].astype("category").cat.codes
+        input_data[c] = le.fit_transform(input_data[c])
 
     input_scaled = scaler.transform(input_data)
 
     probs = model.predict_proba(input_scaled)
+    print(probs)
 
     st.divider()
     st.header("🩺 Health Risk Report")
+    st.subheader("📊 Risk Probability Display")
+
+    col1, col2, col3 = st.columns(3)
+
+    diseases = ["PCOS", "Thyroid Disorder", "Anemia"]
+
+    def create_donut_chart(value):
+        fig = go.Figure(data=[go.Pie(
+            values=[value, 100 - value],
+            hole=0.75,
+            marker_colors=["#4B2E1E", "#EAEAEA"],
+            textinfo='none'
+        )])
+
+        fig.update_layout(
+            showlegend=False,
+            margin=dict(t=0, b=0, l=0, r=0),
+            annotations=[
+                dict(
+                    text=f"{int(value)}%",
+                    x=0.5, y=0.5,
+                    font_size=28,
+                    showarrow=False
+                )
+            ]
+        )
+
+        return fig
+
+    for i, (col, d) in enumerate(zip([col1, col2, col3], diseases)):
+
+        prob = probs[i][0][1] * 100
+
+        with col:
+            st.plotly_chart(create_donut_chart(prob), width='stretch', key=f"donut_{i}")
+
+            st.markdown(f"<h4 style='text-align:center'>{d}</h4>", unsafe_allow_html=True)
+
+            if prob > 75:
+                st.markdown("<p style='text-align:center'><b style='color:red'>High Risk</b></p>", unsafe_allow_html=True)
+            elif prob > 50:
+                st.markdown("<p style='text-align:center'><b style='color:orange'>Moderate Risk</b></p>", unsafe_allow_html=True)
+            else:
+                st.markdown("<p style='text-align:center'><b style='color:green'>Low Risk</b></p>", unsafe_allow_html=True)
+
+
+    st.markdown("<br>", unsafe_allow_html=True)
 
     diseases = ["PCOS","Thyroid Disorder","Anemia"]
     scores = []
